@@ -1,0 +1,48 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Multi-Tenant User Management API",
+    "version": "1.0.0",
+    "description": "Tenant-scoped authentication, RBAC authorization, user management, role assignment, and audit logging. Tenant context is taken from the verified JWT tenant_id claim."
+  },
+  "servers": [{"url": "http://localhost:8080"}],
+  "tags": [{"name":"Health"},{"name":"Authentication"},{"name":"Users"},{"name":"Roles"},{"name":"Audit Logs"}],
+  "paths": {
+    "/health": {"get": {"tags":["Health"],"summary":"Check API and database health","responses":{"200":{"description":"Healthy","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"type":"string","example":"ok"}}}}}},"503":{"$ref":"#/components/responses/ServiceUnavailable"}}}},
+    "/api/v1/auth/login": {"post": {"tags":["Authentication"],"summary":"Log in to a tenant","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/LoginRequest"},"example":{"email":"admin@acme.com","password":"Admin@12345","tenant_id":"3e4f4b7f-9f6f-4c30-b9d3-20a44f2e5abc"}}}},"responses":{"200":{"description":"Login successful","content":{"application/json":{"schema":{"$ref":"#/components/schemas/LoginResponse"}}}},"400":{"$ref":"#/components/responses/InvalidJson"},"401":{"$ref":"#/components/responses/Unauthorized"}}}},
+    "/api/v1/users": {"get":{"tags":["Users"],"summary":"List users in current tenant","description":"Requires user:read. Tenant comes from JWT.","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/Page"},{"$ref":"#/components/parameters/PageSize"},{"in":"query","name":"search","schema":{"type":"string"}}],"responses":{"200":{"description":"Paginated users","content":{"application/json":{"schema":{"$ref":"#/components/schemas/UserListResponse"}}}},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"}}},"post":{"tags":["Users"],"summary":"Create user in current tenant","description":"Requires user:create.","security":[{"bearerAuth":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateUserRequest"},"example":{"email":"john@example.com","password":"User@12345","first_name":"John","last_name":"Smith"}}}},"responses":{"201":{"description":"Created","content":{"application/json":{"schema":{"$ref":"#/components/schemas/User"}}}},"400":{"$ref":"#/components/responses/ValidationError"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"},"409":{"$ref":"#/components/responses/Conflict"}}}},
+    "/api/v1/users/{id}": {"delete":{"tags":["Users"],"summary":"Soft-delete user","description":"Requires user:delete. Cross-tenant resources return 404.","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/UserId"}],"responses":{"204":{"description":"Deleted"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/NotFound"}}}},
+    "/api/v1/roles": {"post":{"tags":["Roles"],"summary":"Create role","description":"Requires role:create.","security":[{"bearerAuth":[]}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateRoleRequest"}}}},"responses":{"201":{"description":"Created","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Role"}}}},"400":{"$ref":"#/components/responses/ValidationError"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"},"409":{"$ref":"#/components/responses/Conflict"}}}},
+    "/api/v1/users/{id}/roles": {"post":{"tags":["Roles"],"summary":"Assign role to user","description":"Requires role:assign. Role must belong to current tenant.","security":[{"bearerAuth":[]}],"parameters":[{"$ref":"#/components/parameters/UserId"}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AssignRoleRequest"}}}},"responses":{"200":{"description":"Assigned"},"400":{"$ref":"#/components/responses/ValidationError"},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"},"404":{"$ref":"#/components/responses/NotFound"}}}},
+    "/api/v1/audit-logs": {"get":{"tags":["Audit Logs"],"summary":"List audit logs","description":"Requires audit:read. Results are tenant-scoped by JWT.","security":[{"bearerAuth":[]}],"responses":{"200":{"description":"Audit logs","content":{"application/json":{"schema":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/AuditLog"}}}}}}},"401":{"$ref":"#/components/responses/Unauthorized"},"403":{"$ref":"#/components/responses/Forbidden"}}}}
+  },
+  "components": {
+    "securitySchemes": {"bearerAuth":{"type":"http","scheme":"bearer","bearerFormat":"JWT"}},
+    "parameters": {
+      "UserId":{"in":"path","name":"id","required":true,"schema":{"type":"string","format":"uuid"}},
+      "Page":{"in":"query","name":"page","schema":{"type":"integer","minimum":1,"default":1}},
+      "PageSize":{"in":"query","name":"page_size","schema":{"type":"integer","minimum":1,"maximum":100,"default":20}}
+    },
+    "schemas": {
+      "LoginRequest":{"type":"object","required":["email","password","tenant_id"],"properties":{"email":{"type":"string","format":"email"},"password":{"type":"string","format":"password"},"tenant_id":{"type":"string","format":"uuid"}}},
+      "LoginResponse":{"type":"object","properties":{"access_token":{"type":"string"},"refresh_token":{"type":"string"},"token_type":{"type":"string","example":"Bearer"},"expires_in":{"type":"integer","example":900}}},
+      "CreateUserRequest":{"type":"object","required":["email","password","first_name","last_name"],"properties":{"email":{"type":"string","format":"email"},"password":{"type":"string","format":"password","minLength":8},"first_name":{"type":"string"},"last_name":{"type":"string"}}},
+      "User":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"email":{"type":"string","format":"email"},"first_name":{"type":"string"},"last_name":{"type":"string"},"status":{"type":"string","enum":["active","inactive"]},"created_at":{"type":"string","format":"date-time"}}},
+      "UserListResponse":{"type":"object","properties":{"data":{"type":"array","items":{"$ref":"#/components/schemas/User"}},"pagination":{"type":"object","properties":{"page":{"type":"integer"},"page_size":{"type":"integer"},"total":{"type":"integer"}}}}},
+      "CreateRoleRequest":{"type":"object","required":["name"],"properties":{"name":{"type":"string"},"description":{"type":"string"}}},
+      "Role":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"tenant_id":{"type":"string","format":"uuid"},"name":{"type":"string"},"description":{"type":"string"}}},
+      "AssignRoleRequest":{"type":"object","required":["role_id"],"properties":{"role_id":{"type":"string","format":"uuid"}}},
+      "AuditLog":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"actor_user_id":{"type":"string","format":"uuid"},"action":{"type":"string"},"target_type":{"type":"string"},"target_id":{"type":"string","format":"uuid","nullable":true},"metadata":{"type":"object","additionalProperties":true},"created_at":{"type":"string","format":"date-time"}}},
+      "ErrorResponse":{"type":"object","properties":{"error":{"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}
+    },
+    "responses": {
+      "InvalidJson":{"description":"Invalid JSON","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"}}}},
+      "ValidationError":{"description":"Validation error","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"}}}},
+      "Unauthorized":{"description":"Missing, invalid, or expired token","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"},"example":{"error":{"code":"UNAUTHORIZED","message":"Authentication is required"}}}}},
+      "Forbidden":{"description":"Missing permission","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"},"example":{"error":{"code":"FORBIDDEN","message":"Required permission: user:create"}}}}},
+      "NotFound":{"description":"Not found or cross-tenant resource","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"}}}},
+      "Conflict":{"description":"Duplicate or conflicting data","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"}}}},
+      "ServiceUnavailable":{"description":"Database unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorResponse"}}}}
+    }
+  }
+}
